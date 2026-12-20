@@ -332,9 +332,11 @@ function stageShot(which) {
     state.entities.push(
       { kind: 'ring', z: 150, x: 0.16, y: 0.54, radius: FLIGHT.ringRadius, spin: 0.6, counted: false },
       { kind: 'ring', z: 700, x: -0.34, y: 0.63, radius: FLIGHT.ringRadius, spin: 2.1, counted: false },
-      { kind: 'pillar', z: 380, x: -0.82, y: 0, height: 0.62, width: 0.16, seed: 7, counted: false },
-      { kind: 'pillar', z: 1020, x: 0.84, y: 0, height: 0.66, width: 0.15, seed: 19, counted: false },
-      { kind: 'drone', z: 640, x: 0.58, y: 0.72, phase: 1.2, counted: false },
+      { kind: 'pillar', z: 300, x: -0.82, y: 0, height: 0.62, width: 0.16, seed: 7, counted: false },
+      { kind: 'pillar', z: 520, x: 0.88, y: 0, height: 0.7, width: 0.15, seed: 19, counted: false },
+      { kind: 'pillar', z: 1020, x: -0.7, y: 0, height: 0.66, width: 0.15, seed: 23, counted: false },
+      { kind: 'drone', z: 430, x: 0.62, y: 0.74, phase: 1.2, counted: false },
+      { kind: 'fuel', z: 880, x: -0.4, y: 0.5, counted: false },
     );
     state.message = 'RING +600   COMBO x6';
     state.messageColour = theme().ring;
@@ -381,9 +383,9 @@ function stageShot(which) {
     Object.assign(plane, { x: -0.16, y: 0.55, bank: 0.32, pitch: 0.1,
                            speed: 212, throttle: 0.8, heading: 294 });
     state.entities.push(
-      { kind: 'fuel', z: 165, x: 0.30, y: 0.60, counted: false },
+      { kind: 'fuel', z: 135, x: 0.32, y: 0.60, counted: false },
       { kind: 'ring', z: 560, x: -0.28, y: 0.48, radius: FLIGHT.ringRadius, spin: 2.8, counted: false },
-      { kind: 'drone', z: 330, x: -0.68, y: 0.72, phase: 0.4, counted: false },
+      { kind: 'drone', z: 255, x: -0.66, y: 0.72, phase: 0.4, counted: false },
       { kind: 'drone', z: 700, x: 0.66, y: 0.36, phase: 2.6, counted: false },
       { kind: 'pillar', z: 980, x: 0.1, y: 0, height: 0.6, width: 0.16, seed: 71, counted: false },
     );

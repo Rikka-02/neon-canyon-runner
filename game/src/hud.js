@@ -61,13 +61,19 @@ function gauge(ctx, cx, cy, radius, fraction, label, valueText, colour) {
   ctx.stroke();
   ctx.restore();
 
-  ctx.fillStyle = colour;
+  // Label on a dark pill so the needle never fights the text.
   ctx.font = '800 11.5px "Segoe UI", sans-serif';
+  const labelWidth = ctx.measureText(label).width + 14;
+  ctx.fillStyle = 'rgba(6,8,24,0.88)';
+  ctx.beginPath();
+  ctx.roundRect(cx - labelWidth / 2, cy - radius + 5, labelWidth, 17, 8);
+  ctx.fill();
+  ctx.fillStyle = colour;
   ctx.textAlign = 'center';
-  ctx.fillText(label, cx, cy - radius + 17);
+  ctx.fillText(label, cx, cy - radius + 18);
   ctx.fillStyle = '#ffffff';
   ctx.font = '800 17px "Consolas", monospace';
-  ctx.fillText(valueText, cx, cy + 26);
+  ctx.fillText(valueText, cx, cy + 27);
   ctx.restore();
 }
 
@@ -184,7 +190,133 @@ export function drawHud(ctx, state, theme) {
     ctx.restore();
   }
 
+  drawRadarScope(ctx, state, theme);
+  drawWarningChips(ctx, state, theme);
+  drawTargetMarker(ctx, state, theme);
   drawInstrumentPanel(ctx, state, theme, altitudeFt, heading);
+}
+
+// Radar scope under the score card: sweep, range rings, entity blips
+// coloured by kind, the jet as a centre triangle.
+function drawRadarScope(ctx, state, theme) {
+  const cx = 86;
+  const cy = 196;
+  const r = 62;
+  ctx.save();
+  ctx.fillStyle = 'rgba(6,14,24,0.78)';
+  ctx.strokeStyle = theme.neon;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, r - 2, 0, Math.PI * 2);
+  ctx.clip();
+  ctx.strokeStyle = 'rgba(120,220,255,0.35)';
+  ctx.lineWidth = 1.2;
+  for (const ringR of [r * 0.38, r * 0.7]) {
+    ctx.beginPath();
+    ctx.arc(cx, cy, ringR, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.beginPath();
+  ctx.moveTo(cx - r, cy); ctx.lineTo(cx + r, cy);
+  ctx.moveTo(cx, cy - r); ctx.lineTo(cx, cy + r);
+  ctx.stroke();
+  // Rotating sweep wedge.
+  const sweep = state.time * 1.9;
+  const wedge = ctx.createConicGradient(sweep, cx, cy);
+  wedge.addColorStop(0, 'rgba(80,255,190,0.5)');
+  wedge.addColorStop(0.14, 'rgba(80,255,190,0)');
+  wedge.addColorStop(1, 'rgba(80,255,190,0)');
+  ctx.fillStyle = wedge;
+  ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+  // Blips: ahead is up, canyon width across.
+  const blipColours = { ring: theme.ring, pillar: '#ff8fa3', drone: '#ff3b57',
+                        fuel: '#ffb347', runway: '#7CFF6B' };
+  for (const entity of state.entities) {
+    if (entity.z < 0 || entity.z > 2200) continue;
+    const bx = cx + (entity.x - state.plane.x) * r * 0.42;
+    const by = cy - (entity.z / 2200) * r * 0.92;
+    ctx.fillStyle = blipColours[entity.kind] || '#ffffff';
+    ctx.beginPath();
+    ctx.arc(bx, by, entity.kind === 'ring' ? 4 : 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - 8);
+  ctx.lineTo(cx + 6, cy + 7);
+  ctx.lineTo(cx - 6, cy + 7);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = theme.neon;
+  ctx.font = '800 11px "Segoe UI", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('RADAR', cx, cy + r + 16);
+  ctx.restore();
+}
+
+// Amber/red caution chips when fuel, hull or speed demand a decision.
+function drawWarningChips(ctx, state, theme) {
+  const chips = [];
+  if (state.fuel < 40) chips.push(['LOW FUEL', '#ffb347']);
+  if (state.hull < 75) chips.push(['HULL DAMAGE', '#ff3b57']);
+  if (state.boosting) chips.push(['AFTERBURNER', '#7ce7ff']);
+  if (state.plane.speed < 110) chips.push(['STALL WARNING', '#ff3b57']);
+  ctx.save();
+  ctx.font = '900 14px "Segoe UI", sans-serif';
+  chips.forEach(([text, colour], i) => {
+    const w = ctx.measureText(text).width + 34;
+    const x = VIEW.width - 18 - w;
+    const y = 96 + i * 36;
+    const blink = Math.sin(state.time * 6) > -0.35;
+    ctx.globalAlpha = blink ? 1 : 0.45;
+    ctx.fillStyle = 'rgba(20,6,10,0.8)';
+    ctx.strokeStyle = colour;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, 28, 8);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = colour;
+    ctx.textAlign = 'center';
+    ctx.fillText('⚠ ' + text, x + w / 2, y + 19);
+  });
+  ctx.restore();
+}
+
+// Diamond marker + range to the next objective the mission wants.
+function drawTargetMarker(ctx, state, theme) {
+  const wanted = { rings: 'ring', combo: 'ring', fuel: 'fuel',
+                   land: 'runway', nearmiss: 'pillar' }[state.mission.kind];
+  const target = state.entities
+    .filter((e) => e.kind === wanted && e.z > 320)
+    .sort((a, b) => a.z - b.z)[0];
+  if (!target) return;
+  const pxPerUnit = 620 * (140 / (target.z + 140));
+  const tx = VIEW.width / 2 + (target.x - state.plane.x * 0.45) * pxPerUnit;
+  const ty = VIEW.horizon + (0.62 - target.y) * pxPerUnit * 0.72 +
+             (state.plane.y - 0.45) * pxPerUnit * 0.18;
+  ctx.save();
+  ctx.strokeStyle = '#ffd166';
+  ctx.lineWidth = 2.5;
+  const s = 17 + Math.sin(state.time * 5) * 2.5;
+  ctx.beginPath();
+  ctx.moveTo(tx, ty - s);
+  ctx.lineTo(tx + s, ty);
+  ctx.lineTo(tx, ty + s);
+  ctx.lineTo(tx - s, ty);
+  ctx.closePath();
+  ctx.stroke();
+  ctx.fillStyle = '#ffd166';
+  ctx.font = '800 13px "Consolas", monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText(Math.round(target.z) + 'm', tx, ty - s - 8);
+  ctx.restore();
 }
 
 function drawInstrumentPanel(ctx, state, theme, altitudeFt, heading) {

@@ -5,12 +5,27 @@
 export function drawAircraft(ctx, pos, plane, theme, time, boosting) {
   const bank = plane.bank;                 // radians, + = right wing down
   const pitch = plane.pitch;               // -1 nose down .. 1 nose up
-  const scale = 1 + pitch * 0.05;
+  const scale = 1.22 + pitch * 0.05;
 
   ctx.save();
   ctx.translate(pos.x, pos.y);
   ctx.rotate(bank);
   ctx.scale(scale, scale * (1 - Math.abs(pitch) * 0.08));
+
+  // Wingtip contrails streaming back and fading into the canyon air.
+  for (const side of [-1, 1]) {
+    const trail = ctx.createLinearGradient(side * 200, 44, side * 252, 190);
+    trail.addColorStop(0, 'rgba(255,255,255,0.55)');
+    trail.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = trail;
+    ctx.beginPath();
+    ctx.moveTo(side * 196, 40);
+    ctx.lineTo(side * 208, 48);
+    ctx.lineTo(side * 268, 196);
+    ctx.lineTo(side * 232, 196);
+    ctx.closePath();
+    ctx.fill();
+  }
 
   // Soft shadow glow under the airframe so it lifts off the terrain.
   const glow = ctx.createRadialGradient(0, 26, 10, 0, 26, 210);
@@ -56,6 +71,69 @@ export function drawAircraft(ctx, pos, plane, theme, time, boosting) {
     ctx.beginPath();
     ctx.ellipse(side * 104, 34, 30, 10, side * 0.16, 0, Math.PI * 2);
     ctx.fill();
+
+    // Wing panel lines and aileron hinge.
+    ctx.save();
+    ctx.globalAlpha = 0.5;
+    ctx.strokeStyle = 'rgba(170,205,255,0.7)';
+    ctx.lineWidth = 1.6;
+    for (const t of [0.38, 0.62, 0.84]) {
+      ctx.beginPath();
+      ctx.moveTo(side * (26 + 172 * t), -6 + 40 * t + pitch * 10 * t);
+      ctx.lineTo(side * (44 + 162 * t), 34 + 14 * t + pitch * 10 * t);
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.moveTo(side * 70, 22);
+    ctx.lineTo(side * 188, 40 + pitch * 10);
+    ctx.stroke();
+    ctx.restore();
+
+    // Underwing missile with fins and a lit seeker head.
+    ctx.save();
+    ctx.translate(side * 138, 44);
+    ctx.rotate(side * 0.10);
+    const missile = ctx.createLinearGradient(0, -7, 0, 7);
+    missile.addColorStop(0, '#dfe9ff');
+    missile.addColorStop(0.5, '#8fa5dd');
+    missile.addColorStop(1, '#3d4a7a');
+    ctx.fillStyle = missile;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 34, 7.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ff5e8a';
+    ctx.beginPath();
+    ctx.moveTo(side * 22, -7);
+    ctx.lineTo(side * 34, 0);
+    ctx.lineTo(side * 22, 7);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#232c52';
+    for (const finY of [-11, 11]) {
+      ctx.beginPath();
+      ctx.moveTo(-side * 24, 0);
+      ctx.lineTo(-side * 36, finY);
+      ctx.lineTo(-side * 30, 0);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Horizontal stabilizer behind the wing root.
+    const stab = ctx.createLinearGradient(0, 30, side * 96, 58);
+    stab.addColorStop(0, '#33427a');
+    stab.addColorStop(1, '#141b38');
+    ctx.fillStyle = stab;
+    ctx.beginPath();
+    ctx.moveTo(side * 18, 38);
+    ctx.lineTo(side * 98, 62);
+    ctx.lineTo(side * 102, 72);
+    ctx.lineTo(side * 26, 58);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(160,200,255,0.5)';
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
   }
 
   // Twin tail fins.
@@ -78,6 +156,18 @@ export function drawAircraft(ctx, pos, plane, theme, time, boosting) {
     ctx.beginPath();
     ctx.arc(side * 60, -60 - pitch * 8, 4.5, 0, Math.PI * 2);
     ctx.fill();
+    // Squadron chevron painted on each fin.
+    ctx.save();
+    ctx.shadowColor = theme.neon;
+    ctx.shadowBlur = 8;
+    ctx.strokeStyle = theme.neon;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(side * 34, -18);
+    ctx.lineTo(side * 52, -42 - pitch * 6);
+    ctx.lineTo(side * 60, -18);
+    ctx.stroke();
+    ctx.restore();
   }
 
   // Fuselage: a tapered body seen from behind and slightly above.
@@ -123,6 +213,50 @@ export function drawAircraft(ctx, pos, plane, theme, time, boosting) {
   ctx.ellipse(-6, -58 - pitch * 10, 5, 20, 0.25, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
+  // Canopy frame arch and a diagonal sky reflection.
+  ctx.strokeStyle = 'rgba(16,24,56,0.85)';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(-21, -34);
+  ctx.quadraticCurveTo(0, -46, 21, -34);
+  ctx.stroke();
+  ctx.save();
+  ctx.globalAlpha = 0.5;
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(-13, -72 - pitch * 10);
+  ctx.lineTo(9, -30);
+  ctx.stroke();
+  ctx.restore();
+
+  // Fuselage panel seams, intake humps and spine rivet line.
+  ctx.save();
+  ctx.globalAlpha = 0.55;
+  ctx.strokeStyle = 'rgba(190,220,255,0.8)';
+  ctx.lineWidth = 1.7;
+  for (const seamY of [-2, 24, 46]) {
+    ctx.beginPath();
+    ctx.ellipse(0, seamY, 42 - Math.abs(seamY - 20) * 0.22, 9, 0, 0.15, Math.PI - 0.15);
+    ctx.stroke();
+  }
+  ctx.restore();
+  for (const side of [-1, 1]) {
+    const intake = ctx.createLinearGradient(side * 30, 0, side * 52, 0);
+    intake.addColorStop(0, '#46569c');
+    intake.addColorStop(1, '#141b3d');
+    ctx.fillStyle = intake;
+    ctx.beginPath();
+    ctx.ellipse(side * 40, 20, 10, 24, side * 0.12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#101736';
+    ctx.beginPath();
+    ctx.ellipse(side * 42, 12, 5.5, 12, side * 0.12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(170,210,255,0.65)';
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+  }
 
   // Spine stripe in the sector neon.
   ctx.save();
@@ -157,6 +291,21 @@ export function drawAircraft(ctx, pos, plane, theme, time, boosting) {
     ctx.beginPath();
     ctx.ellipse(ex, ey + flame * 0.38, 10, flame * 0.62, 0, 0, Math.PI * 2);
     ctx.fill();
+    // Shock diamonds marching down the exhaust plume.
+    ctx.save();
+    ctx.fillStyle = 'rgba(255,255,255,0.9)';
+    for (let i = 0; i < 3; i++) {
+      const dy = ey + 12 + i * flame * 0.26;
+      const dw = 6.5 - i * 1.6;
+      ctx.beginPath();
+      ctx.moveTo(ex, dy - 7);
+      ctx.lineTo(ex + dw, dy);
+      ctx.lineTo(ex, dy + 7);
+      ctx.lineTo(ex - dw, dy);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
   }
 
   // Blinking nav lights: red left, green right, white strobe.

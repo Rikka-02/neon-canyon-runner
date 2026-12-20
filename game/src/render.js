@@ -52,6 +52,13 @@ function drawSky(ctx, state, theme) {
   }
   ctx.restore();
 
+  drawLensFlare(ctx, sunX, sunY, theme);
+  drawClouds(ctx, state, theme);
+
+  // Far mountain ridge, two parallax layers, rims lit by the sun.
+  mountainRidge(ctx, state, theme, 0.006, 118, theme.skyMid, 0.55);
+  mountainRidge(ctx, state, theme, 0.012, 84, theme.rockFar, 0.85);
+
   // Distant mesas sliding slowly past on both horizons.
   ctx.fillStyle = theme.rockFar;
   const drift = (state.distance * 0.012) % 480;
@@ -60,6 +67,103 @@ function drawSky(ctx, state, theme) {
     mesa(ctx, baseX + 40, VIEW.horizon + 4, 300, 74);
     mesa(ctx, baseX + 330, VIEW.horizon + 4, 190, 48);
   }
+  // Mesa strata lines and a lit top rim.
+  ctx.save();
+  ctx.globalAlpha = 0.5;
+  ctx.strokeStyle = theme.strata;
+  ctx.lineWidth = 2;
+  for (let i = -1; i < 4; i++) {
+    const baseX = i * 480 - drift;
+    ctx.beginPath();
+    ctx.moveTo(baseX + 88, VIEW.horizon - 70);
+    ctx.lineTo(baseX + 274, VIEW.horizon - 70);
+    ctx.moveTo(baseX + 360, VIEW.horizon - 44);
+    ctx.lineTo(baseX + 478, VIEW.horizon - 44);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// Ghost circles and a faint streak trailing from the sun toward camera.
+function drawLensFlare(ctx, sunX, sunY, theme) {
+  ctx.save();
+  const cx = VIEW.width / 2;
+  const cy = 380;
+  for (let i = 1; i <= 4; i++) {
+    const t = i * 0.42;
+    const gx = sunX + (cx - sunX) * t;
+    const gy = sunY + (cy - sunY) * t;
+    const r = 14 + i * 17;
+    ctx.globalAlpha = 0.10 - i * 0.016;
+    ctx.strokeStyle = theme.sun;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(gx, gy, r, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.globalAlpha *= 0.5;
+    ctx.fillStyle = theme.neon;
+    ctx.beginPath();
+    ctx.arc(gx, gy, r * 0.45, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 0.16;
+  ctx.strokeStyle = theme.sun;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(sunX - 260, sunY);
+  ctx.lineTo(sunX + 260, sunY);
+  ctx.stroke();
+  ctx.restore();
+}
+
+// Layered translucent cloud banks drifting at two speeds.
+function drawClouds(ctx, state, theme) {
+  ctx.save();
+  for (let layer = 0; layer < 2; layer++) {
+    const speed = layer === 0 ? 0.008 : 0.02;
+    const drift = (state.distance * speed + state.time * (2 + layer * 3)) % 900;
+    ctx.fillStyle = layer === 0 ? theme.skyLow : '#ffffff';
+    for (let i = -1; i < 3; i++) {
+      const baseX = i * 900 - drift + layer * 260;
+      const baseY = 46 + layer * 58 + (i % 2) * 20;
+      ctx.globalAlpha = layer === 0 ? 0.11 : 0.07;
+      for (const [ox, oy, rx, ry] of [[0, 0, 210, 13], [130, -10, 160, 16],
+                                      [250, 2, 180, 11], [80, 9, 230, 9]]) {
+        ctx.beginPath();
+        ctx.ellipse(baseX + ox, baseY + oy, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Warm underlight on the cloud base.
+      ctx.globalAlpha = 0.13;
+      ctx.fillStyle = theme.sun;
+      ctx.beginPath();
+      ctx.ellipse(baseX + 120, baseY + 20, 220, 9, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = layer === 0 ? theme.skyLow : '#ffffff';
+    }
+  }
+  ctx.restore();
+}
+
+// Jagged distant ridge; deterministic peaks so the horizon feels carved.
+function mountainRidge(ctx, state, theme, parallax, height, colour, alpha) {
+  const drift = (state.distance * parallax) % 320;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = colour;
+  ctx.beginPath();
+  ctx.moveTo(-40, VIEW.horizon + 6);
+  for (let x = -40; x <= VIEW.width + 320; x += 46) {
+    const peakSeed = Math.floor((x + drift) / 46);
+    const peak = height * (0.45 + 0.55 *
+      Math.abs(Math.sin(peakSeed * 12.9898) * 43758.5453 % 1));
+    ctx.lineTo(x - drift + 23, VIEW.horizon - peak);
+    ctx.lineTo(x - drift + 46, VIEW.horizon - peak * 0.62);
+  }
+  ctx.lineTo(VIEW.width + 40, VIEW.horizon + 6);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
 }
 
 function mesa(ctx, x, baseY, width, height) {
@@ -108,7 +212,13 @@ function drawCanyon(ctx, state, theme) {
       const baseFar = project(plane, { x: side * 1.24, y: 0, z: zFar });
       const topFar = project(plane, { x: side * 1.95, y: 1.02, z: zFar });
       const topNear = project(plane, { x: side * 1.95, y: 1.02, z: zNear });
-      ctx.fillStyle = i % 2 === 0 ? theme.rockNear : theme.rockFar;
+      // Wall slice shaded from sunlit rim down to shadowed base, the
+      // slice-to-slice alternation reading as carved rock steps.
+      const wallGrad = ctx.createLinearGradient(0, topNear.y, 0, baseNear.y);
+      wallGrad.addColorStop(0, i % 2 === 0 ? theme.rockFar : theme.strata);
+      wallGrad.addColorStop(0.28, i % 2 === 0 ? theme.rockFar : theme.rockNear);
+      wallGrad.addColorStop(1, theme.rockNear);
+      ctx.fillStyle = wallGrad;
       ctx.beginPath();
       ctx.moveTo(baseNear.x, baseNear.y);
       ctx.lineTo(baseFar.x, baseFar.y);
@@ -117,18 +227,50 @@ function drawCanyon(ctx, state, theme) {
       ctx.closePath();
       ctx.fill();
 
-      // A lit strata seam halfway up each wall slice.
-      const seamNear = project(plane, { x: side * 1.58, y: 0.5, z: zNear });
-      const seamFar = project(plane, { x: side * 1.58, y: 0.5, z: zFar });
+      // Four strata seams climbing each wall, thinner with distance.
       ctx.save();
-      ctx.globalAlpha = 0.5;
-      ctx.strokeStyle = theme.strata;
-      ctx.lineWidth = Math.max(1, 3.2 - zNear / 700);
+      for (let band = 1; band <= 4; band++) {
+        const t = band / 5;
+        const seamX = side * (1.24 + 0.71 * t);
+        const seamNear = project(plane, { x: seamX, y: t * 1.02, z: zNear });
+        const seamFar = project(plane, { x: seamX, y: t * 1.02, z: zFar });
+        ctx.globalAlpha = 0.34 + band * 0.07;
+        ctx.strokeStyle = band % 2 ? theme.strata : theme.skyLow;
+        ctx.lineWidth = Math.max(1, 3.4 - zNear / 650);
+        ctx.beginPath();
+        ctx.moveTo(seamNear.x, seamNear.y);
+        ctx.lineTo(seamFar.x, seamFar.y);
+        ctx.stroke();
+      }
+      // Sunlit rim along the canyon lip.
+      ctx.globalAlpha = 0.75;
+      ctx.strokeStyle = theme.sun;
+      ctx.lineWidth = Math.max(1, 3 - zNear / 800);
       ctx.beginPath();
-      ctx.moveTo(seamNear.x, seamNear.y);
-      ctx.lineTo(seamFar.x, seamFar.y);
+      ctx.moveTo(topNear.x, Math.min(topNear.y, baseNear.y));
+      ctx.lineTo(topFar.x, Math.min(topFar.y, baseFar.y));
       ctx.stroke();
       ctx.restore();
+
+      // Guide-light posts marching along each rail.
+      const post = project(plane, { x: side * 1.24, y: 0.055, z: zNear });
+      const postBase = project(plane, { x: side * 1.24, y: 0, z: zNear });
+      if (zNear > 0 && zNear < 1600) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(220,235,255,0.65)';
+        ctx.lineWidth = Math.max(1, 2.4 - zNear / 900);
+        ctx.beginPath();
+        ctx.moveTo(postBase.x, postBase.y);
+        ctx.lineTo(post.x, post.y);
+        ctx.stroke();
+        ctx.shadowColor = theme.neon;
+        ctx.shadowBlur = 14;
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(post.x, post.y, Math.max(1.6, 0.014 * post.pxPerUnit), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
     }
 
     // Floor cross-line and centre dashes for speed sensation.
@@ -144,6 +286,16 @@ function drawCanyon(ctx, state, theme) {
     ctx.stroke();
     ctx.restore();
   }
+
+  drawRiver(ctx, state, theme, slices);
+
+  // Horizon fog so the canyon melts into the sun instead of ending.
+  const fogGrad = ctx.createLinearGradient(0, VIEW.horizon - 46, 0, VIEW.horizon + 130);
+  fogGrad.addColorStop(0, 'rgba(0,0,0,0)');
+  fogGrad.addColorStop(0.45, theme.fog);
+  fogGrad.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = fogGrad;
+  ctx.fillRect(0, VIEW.horizon - 46, VIEW.width, 176);
 
   // Longitudinal floor grid, converging on the vanishing point.
   ctx.save();
@@ -177,6 +329,49 @@ function drawCanyon(ctx, state, theme) {
   }
 }
 
+// A reflective river ribbon winding down the canyon floor, catching
+// the sun in dashes that rush toward the camera.
+function drawRiver(ctx, state, theme, slices) {
+  const plane = state.plane;
+  const centreAt = (z) => -0.52 + Math.sin((state.distance + z) * 0.0016) * 0.30;
+  ctx.save();
+  for (let i = 0; i < slices.length - 1; i++) {
+    const zNear = slices[i + 1];
+    const zFar = slices[i];
+    const half = 0.17;
+    const a = project(plane, { x: centreAt(zNear) - half, y: 0.004, z: zNear });
+    const b = project(plane, { x: centreAt(zNear) + half, y: 0.004, z: zNear });
+    const c = project(plane, { x: centreAt(zFar) + half, y: 0.004, z: zFar });
+    const d = project(plane, { x: centreAt(zFar) - half, y: 0.004, z: zFar });
+    const water = ctx.createLinearGradient(a.x, 0, b.x, 0);
+    water.addColorStop(0, 'rgba(20,60,120,0.55)');
+    water.addColorStop(0.5, theme.fog);
+    water.addColorStop(1, 'rgba(10,30,80,0.55)');
+    ctx.fillStyle = water;
+    ctx.beginPath();
+    ctx.moveTo(a.x, Math.min(a.y, VIEW.height));
+    ctx.lineTo(b.x, Math.min(b.y, VIEW.height));
+    ctx.lineTo(c.x, c.y);
+    ctx.lineTo(d.x, d.y);
+    ctx.closePath();
+    ctx.fill();
+    // Sun glitter dashes on the water surface.
+    if (i % 2 === 0 && zNear > 0) {
+      const mid = project(plane, { x: centreAt(zNear), y: 0.006, z: zNear });
+      ctx.globalAlpha = 0.55;
+      ctx.strokeStyle = theme.sun;
+      ctx.lineWidth = Math.max(1, 2.6 - zNear / 800);
+      const w = Math.max(4, 0.07 * mid.pxPerUnit);
+      ctx.beginPath();
+      ctx.moveTo(mid.x - w, mid.y);
+      ctx.lineTo(mid.x + w, mid.y);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+  }
+  ctx.restore();
+}
+
 function drawRing(ctx, state, theme, ring) {
   const plane = state.plane;
   const p = project(plane, ring);
@@ -195,10 +390,22 @@ function drawRing(ctx, state, theme, ring) {
   ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  ctx.shadowColor = theme.ring;
-  ctx.shadowBlur = Math.min(34, rx * 0.35);
+  // Outer dashed halo ring counter-rotating against the chevrons.
+  ctx.save();
+  ctx.rotate(-ring.spin * 0.6);
+  ctx.globalAlpha = 0.65;
   ctx.strokeStyle = theme.ring;
-  ctx.lineWidth = Math.max(2.5, rx * 0.075);
+  ctx.lineWidth = Math.max(1.5, rx * 0.03);
+  ctx.setLineDash([rx * 0.16, rx * 0.11]);
+  ctx.beginPath();
+  ctx.ellipse(0, 0, rx * 1.13, ry * 1.13, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+
+  ctx.shadowColor = theme.ring;
+  ctx.shadowBlur = Math.min(42, rx * 0.45);
+  ctx.strokeStyle = theme.ring;
+  ctx.lineWidth = Math.max(3.5, rx * 0.105);
   ctx.beginPath();
   ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
   ctx.stroke();
@@ -346,6 +553,15 @@ function drawFuel(ctx, state, theme, fuel) {
   const p = project(state.plane, fuel);
   const s = Math.max(0.1, p.pxPerUnit / 620);
   if (s < 0.13) return;
+  // Beacon beam so a canister reads from far down the canyon.
+  ctx.save();
+  const beam = ctx.createLinearGradient(0, p.y - 190 * s, 0, p.y + 60 * s);
+  beam.addColorStop(0, 'rgba(255,179,71,0)');
+  beam.addColorStop(0.75, 'rgba(255,179,71,0.35)');
+  beam.addColorStop(1, 'rgba(255,179,71,0)');
+  ctx.fillStyle = beam;
+  ctx.fillRect(p.x - 13 * s, p.y - 190 * s, 26 * s, 250 * s);
+  ctx.restore();
   ctx.save();
   ctx.translate(p.x, p.y + Math.sin(state.time * 2.4 + fuel.x * 9) * 6 * s);
   ctx.scale(s, s);
@@ -396,6 +612,53 @@ function drawRunway(ctx, state, theme, runway) {
   ctx.strokeStyle = 'rgba(255,255,255,0.85)';
   ctx.lineWidth = 3;
   ctx.stroke();
+
+  // Approach light bars leading the eye to the threshold.
+  for (let i = 1; i <= 5; i++) {
+    const z = runway.z - i * 68;
+    if (z < -10) continue;
+    const left = project(plane, { x: -0.16, y: 0.01, z });
+    const right = project(plane, { x: 0.16, y: 0.01, z });
+    ctx.save();
+    ctx.shadowColor = '#ffffff';
+    ctx.shadowBlur = 12;
+    ctx.strokeStyle = 'rgba(255,255,255,0.95)';
+    ctx.lineWidth = Math.max(1.5, 0.012 * left.pxPerUnit);
+    ctx.beginPath();
+    ctx.moveTo(left.x, left.y);
+    ctx.lineTo(right.x, right.y);
+    ctx.stroke();
+    ctx.restore();
+  }
+  // Threshold piano keys.
+  if (runway.z > -30 && runway.z < 1100) {
+    for (let i = 0; i < 8; i++) {
+      const kx = -runway.width * 0.82 + i * runway.width * 0.235;
+      const a = project(plane, { x: kx, y: 0.005, z: runway.z + 26 });
+      const b = project(plane, { x: kx + runway.width * 0.12, y: 0.005, z: runway.z + 26 });
+      const c = project(plane, { x: kx + runway.width * 0.12, y: 0.005, z: runway.z + 118 });
+      const d = project(plane, { x: kx, y: 0.005, z: runway.z + 118 });
+      ctx.fillStyle = 'rgba(255,255,255,0.95)';
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
+      ctx.lineTo(c.x, c.y); ctx.lineTo(d.x, d.y);
+      ctx.closePath();
+      ctx.fill();
+    }
+    // PAPI glide-path lights beside the touchdown zone.
+    for (let i = 0; i < 4; i++) {
+      const papi = project(plane,
+        { x: -(runway.width + 0.10), y: 0.02, z: runway.z + 150 + i * 26 });
+      ctx.save();
+      ctx.shadowBlur = 14;
+      ctx.shadowColor = i < 2 ? '#ffffff' : '#ff3b57';
+      ctx.fillStyle = i < 2 ? '#ffffff' : '#ff3b57';
+      ctx.beginPath();
+      ctx.arc(papi.x, papi.y, Math.max(2, 0.018 * papi.pxPerUnit), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
 
   // Threshold stripes, centreline dashes and edge lights marching away.
   for (let i = 0; i < 12; i++) {
